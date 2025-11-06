@@ -1,30 +1,33 @@
+'use client';
+
+import { useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { hasValidAuth } from '@/lib/utils/tokenUtils';
+
 export default function Home() {
+  const router = useRouter();
+
+  useEffect(() => {
+    // Check authentication on mount
+    if (typeof window !== 'undefined') {
+      console.log('[Root] Checking authentication...');
+
+      if (hasValidAuth()) {
+        console.log('[Root] Valid auth found - redirecting to dashboard');
+        router.replace('/dashboard');
+      } else {
+        console.log('[Root] No valid auth - redirecting to login');
+        router.replace('/login');
+      }
+    }
+  }, [router]);
+
+  // Show loading screen while checking
   return (
     <div className="min-h-screen bg-gray-50 flex items-center justify-center">
       <div className="text-center">
-        <h1 className="text-4xl font-bold text-gray-900 mb-4">
-          Attendance Admin Dashboard
-        </h1>
-        <p className="text-gray-600 mb-8">
-          Welcome to the attendance management system
-        </p>
-        <div className="bg-white p-6 rounded-lg shadow-md max-w-md mx-auto">
-          <h2 className="text-xl font-semibold mb-4">System Status</h2>
-          <div className="space-y-2 text-left">
-            <div className="flex justify-between">
-              <span className="text-gray-600">Frontend:</span>
-              <span className="text-green-600 font-medium">Ready</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-gray-600">Backend API:</span>
-              <span className="text-yellow-600 font-medium">Pending</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-gray-600">Database:</span>
-              <span className="text-yellow-600 font-medium">Pending</span>
-            </div>
-          </div>
-        </div>
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
+        <p className="mt-4 text-gray-600">Loading...</p>
       </div>
     </div>
   );
