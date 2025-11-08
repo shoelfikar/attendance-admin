@@ -17,10 +17,14 @@ export const attendancesApi = {
     if (filters?.date) params.append('date', filters.date);
     if (filters?.status) params.append('status', filters.status);
 
+    // Include user and location data
+    params.append('include', 'user,location');
+
     const response = await apiClient.get<ApiResponse<Attendance[]>>(
       `/admin/attendances${params.toString() ? `?${params.toString()}` : ''}`
     );
-    return response.data.data || [];
+    const result = response.data.data;
+    return Array.isArray(result) ? result : [];
   },
 
   // Get attendance by ID

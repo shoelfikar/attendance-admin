@@ -3,13 +3,16 @@
 import { useState, useEffect } from 'react';
 import { attendancesApi, AttendanceFilters } from '@/lib/api/attendances';
 import { locationsApi } from '@/lib/api/locations';
-import { Attendance, AttendanceLocation } from '@/types';
+import { Attendance, AttendanceLocation, ApiResponse } from '@/types';
+import apiClient from '@/lib/api/client';
 
 export default function AttendancesPage() {
   const [attendances, setAttendances] = useState<Attendance[]>([]);
   const [locations, setLocations] = useState<AttendanceLocation[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [rawResponse, setRawResponse] = useState<any>(null);
+  const [showRawResponse, setShowRawResponse] = useState(false);
 
   // Filters
   const [filterDate, setFilterDate] = useState<string>('');
@@ -26,11 +29,37 @@ export default function AttendancesPage() {
     try {
       setIsLoading(true);
       setError(null);
-      const data = await attendancesApi.getAll(filters);
-      setAttendances(data);
+
+      // Build query params
+      const params = new URLSearchParams();
+      if (filters?.user_id) params.append('user_id', filters.user_id.toString());
+      if (filters?.location_id) params.append('location_id', filters.location_id.toString());
+      if (filters?.date) params.append('date', filters.date);
+      if (filters?.status) params.append('status', filters.status);
+
+      // Include user and location data
+      params.append('include', 'user,location');
+
+      // Get raw response from API
+      const response = await apiClient.get<ApiResponse<Attendance[]>>(
+        `/admin/attendances${params.toString() ? `?${params.toString()}` : ''}`
+      );
+
+      // Store raw response for debugging
+      setRawResponse(response.data);
+      console.log('Raw API Response:', response.data);
+      console.log('Response Type:', typeof response.data);
+      console.log('Response Data:', response.data.data);
+      console.log('Is Data Array?', Array.isArray(response.data.data));
+
+      const data = response.data.data;
+      setAttendances(Array.isArray(data) ? data : []);
     } catch (err: any) {
       setError(err.response?.data?.message || 'Failed to load attendances');
+      setRawResponse(err.response?.data || null);
+      setAttendances([]);
       console.error('Error loading attendances:', err);
+      console.error('Error Response:', err.response?.data);
     } finally {
       setIsLoading(false);
     }
@@ -39,8 +68,9 @@ export default function AttendancesPage() {
   const loadLocations = async () => {
     try {
       const data = await locationsApi.getAll();
-      setLocations(data);
+      setLocations(Array.isArray(data) ? data : []);
     } catch (err) {
+      setLocations([]);
       console.error('Error loading locations:', err);
     }
   };
@@ -93,6 +123,7 @@ export default function AttendancesPage() {
       present: 'bg-green-100 text-green-800',
       late: 'bg-yellow-100 text-yellow-800',
       absent: 'bg-red-100 text-red-800',
+      half_day: 'bg-orange-100 text-orange-800',
     };
 
     return (
@@ -101,24 +132,7 @@ export default function AttendancesPage() {
           styles[status as keyof typeof styles] || 'bg-gray-100 text-gray-800'
         }`}
       >
-        {status.toUpperCase()}
-      </span>
-    );
-  };
-
-  const getWorkStatusBadge = (workStatus: string) => {
-    const styles = {
-      working: 'bg-blue-100 text-blue-800',
-      completed: 'bg-green-100 text-green-800',
-    };
-
-    return (
-      <span
-        className={`px-2 py-1 text-xs font-semibold rounded-full ${
-          styles[workStatus as keyof typeof styles] || 'bg-gray-100 text-gray-800'
-        }`}
-      >
-        {workStatus.toUpperCase()}
+        {status.replace('_', ' ').toUpperCase()}
       </span>
     );
   };
@@ -133,10 +147,61 @@ export default function AttendancesPage() {
             Monitor and manage employee attendance
           </p>
         </div>
-        <div className="text-sm text-gray-500">
-          Total Records: <span className="font-semibold text-gray-900">{attendances.length}</span>
+        <div className="flex items-center gap-4">
+          <button
+            onClick={() => setShowRawResponse(!showRawResponse)}
+            className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors text-sm"
+          >
+            {showRawResponse ? 'Hide' : 'Show'} API Response
+          </button>
+          <div className="text-sm text-gray-500">
+            Total Records: <span className="font-semibold text-gray-900">{attendances.length}</span>
+          </div>
         </div>
       </div>
+
+      {/* Raw API Response Display */}
+      {showRawResponse && rawResponse && (
+        <div className="bg-gray-900 rounded-lg shadow p-4">
+          <div className="flex justify-between items-center mb-3">
+            <h2 className="text-lg font-semibold text-white">Raw API Response</h2>
+            <button
+              onClick={() => {
+                navigator.clipboard.writeText(JSON.stringify(rawResponse, null, 2));
+                alert('Copied to clipboard!');
+              }}
+              className="px-3 py-1 bg-gray-700 text-white rounded hover:bg-gray-600 transition-colors text-sm"
+            >
+              Copy JSON
+            </button>
+          </div>
+          <pre className="bg-gray-800 p-4 rounded overflow-x-auto text-sm text-green-400 max-h-96 overflow-y-auto">
+            {JSON.stringify(rawResponse, null, 2)}
+          </pre>
+          <div className="mt-3 grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+            <div className="bg-gray-800 p-3 rounded">
+              <div className="text-gray-400">Status</div>
+              <div className="text-white font-semibold">{rawResponse.status || 'N/A'}</div>
+            </div>
+            <div className="bg-gray-800 p-3 rounded">
+              <div className="text-gray-400">Message</div>
+              <div className="text-white font-semibold">{rawResponse.message || 'N/A'}</div>
+            </div>
+            <div className="bg-gray-800 p-3 rounded">
+              <div className="text-gray-400">Data Type</div>
+              <div className="text-white font-semibold">
+                {rawResponse.data ? (Array.isArray(rawResponse.data) ? 'Array' : typeof rawResponse.data) : 'N/A'}
+              </div>
+            </div>
+            <div className="bg-gray-800 p-3 rounded">
+              <div className="text-gray-400">Data Length</div>
+              <div className="text-white font-semibold">
+                {Array.isArray(rawResponse.data) ? rawResponse.data.length : 'N/A'}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Filters */}
       <div className="bg-white rounded-lg shadow p-4">
@@ -240,25 +305,25 @@ export default function AttendancesPage() {
               <thead className="bg-gray-50">
                 <tr>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    User
+                    Full Name
+                  </th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Email
+                  </th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Phone
                   </th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                     Location
                   </th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Date
+                    Check In Time
                   </th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Check In
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Check Out
+                    Check Out Time
                   </th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                     Status
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Work Status
                   </th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                     Actions
@@ -270,34 +335,42 @@ export default function AttendancesPage() {
                   <tr key={attendance.id} className="hover:bg-gray-50">
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div className="text-sm font-medium text-gray-900">
-                        User #{attendance.user_id}
+                        {attendance.user?.full_name || 'N/A'}
                       </div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
-                      <div className="text-sm text-gray-900">Location #{attendance.location_id}</div>
+                      <div className="text-sm text-gray-900">
+                        {attendance.user?.email || 'N/A'}
+                      </div>
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      <div className="text-sm text-gray-900">
+                        {attendance.user?.phone || 'N/A'}
+                      </div>
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      <div className="text-sm text-gray-900">
+                        {attendance.location?.name || 'N/A'}
+                      </div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div className="text-sm text-gray-900">
                         {formatDate(attendance.check_in_time)}
                       </div>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <div className="text-sm text-gray-900">
+                      <div className="text-xs text-gray-500">
                         {formatTime(attendance.check_in_time)}
                       </div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div className="text-sm text-gray-900">
-                        {attendance.check_out_time
-                          ? formatTime(attendance.check_out_time)
-                          : '-'}
+                        {attendance.check_out_time ? formatDate(attendance.check_out_time) : '-'}
+                      </div>
+                      <div className="text-xs text-gray-500">
+                        {attendance.check_out_time ? formatTime(attendance.check_out_time) : '-'}
                       </div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       {getStatusBadge(attendance.status)}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      {getWorkStatusBadge(attendance.work_status)}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm">
                       <button

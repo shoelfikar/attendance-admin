@@ -1,5 +1,5 @@
 import apiClient from './client';
-import { ApiResponse, AttendanceLocation, PaginatedResponse } from '@/types';
+import { ApiResponse, AttendanceLocation } from '@/types';
 
 export interface CreateLocationRequest {
   name: string;
@@ -15,7 +15,8 @@ export const locationsApi = {
     const response = await apiClient.get<ApiResponse<AttendanceLocation[]>>(
       '/admin/locations'
     );
-    return response.data.data || [];
+    const result = response.data.data;
+    return Array.isArray(result) ? result : [];
   },
 
   // Get location by ID
